@@ -1,0 +1,700 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ребалансировка портфеля</title>
+<style>
+:root{
+  --bg:#0f1115;
+  --card:#181a20;
+  --border:#2a2d35;
+  --text:#e6e8eb;
+  --muted:#8b8f98;
+  --accent:#4a9eff;
+  --green:#22c55e;
+  --red:#ef4444;
+  --yellow:#eab308;
+  --radius:8px;
+  --gap:10px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,sans-serif;padding:8px;line-height:1.3;font-size:14px}
+.container{max-width:600px;margin:0 auto}
+h1{font-size:1.1rem;margin-bottom:10px;text-align:center}
+
+.card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  margin-bottom:8px;
+  overflow:hidden;
+}
+
+.card-header{
+  padding:10px;
+  background:rgba(255,255,255,0.02);
+  cursor:pointer;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  user-select:none;
+}
+.card-header:hover{background:rgba(255,255,255,0.05)}
+.card-title{
+  font-weight:600;
+  font-size:0.9rem;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex:1;
+}
+.card-toggle{
+  font-size:0.8rem;
+  color:var(--muted);
+  transition:transform 0.2s;
+}
+.card.collapsed .card-toggle{transform:rotate(-90deg)}
+.card.collapsed .card-body{display:none}
+
+.card-body{padding:10px;border-top:1px solid var(--border)}
+
+.grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+
+.group{margin-bottom:10px}
+.group:last-child{margin-bottom:0}
+.group-title{
+  font-size:0.7rem;
+  color:var(--muted);
+  margin-bottom:6px;
+  text-transform:uppercase;
+  letter-spacing:0.5px;
+}
+
+label{
+  font-size:0.7rem;
+  color:var(--muted);
+  display:block;
+  margin-bottom:2px;
+}
+
+input,button{
+  width:100%;
+  padding:6px 8px;
+  background:#1e2128;
+  border:1px solid var(--border);
+  color:var(--text);
+  border-radius:4px;
+  font-size:0.85rem;
+}
+input:focus{outline:none;border-color:var(--accent)}
+input[type="number"]{-moz-appearance:textfield}
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+
+.btn{
+  background:var(--accent);
+  color:#fff;
+  border:none;
+  cursor:pointer;
+  font-weight:500;
+  padding:8px;
+}
+.btn:hover{opacity:0.9}
+.btn-sm{padding:4px 8px;font-size:0.75rem;width:auto}
+.btn-danger{background:var(--red)}
+.btn-success{background:var(--green)}
+.btn-secondary{background:var(--muted);color:#000}
+.btn:disabled{opacity:0.4;cursor:not-allowed}
+
+.flex{display:flex;gap:8px;align-items:center}
+.flex-between{justify-content:space-between}
+
+.status{
+  font-weight:600;
+  padding:3px 8px;
+  border-radius:4px;
+  text-align:center;
+  font-size:0.75rem;
+  display:inline-block;
+  min-width:60px;
+}
+.ok{background:rgba(34,197,94,0.2);color:var(--green)}
+.reb{background:rgba(234,179,8,0.2);color:var(--yellow)}
+.reset{background:rgba(239,68,68,0.2);color:var(--red)}
+
+.summary{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+  font-size:0.8rem;
+}
+.summary div{
+  background:#111318;
+  padding:6px 8px;
+  border-radius:4px;
+}
+.val{font-weight:600;display:block;margin-top:2px;font-size:0.9rem}
+.val.cash{color:var(--accent)}
+
+.output{
+  background:#111318;
+  padding:4px 6px;
+  border-radius:4px;
+  font-size:0.8rem;
+  text-align:center;
+  font-weight:600;
+}
+.output-row{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+  margin-top:6px;
+}
+
+.header-card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:10px;
+  margin-bottom:8px;
+}
+
+.global-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr 1fr;
+  gap:8px;
+}
+
+.toolbar{
+  display:flex;
+  gap:8px;
+  margin-bottom:8px;
+}
+.toolbar .btn{flex:1}
+
+@media(max-width:480px){
+  .grid,.global-grid{grid-template-columns:1fr}
+  .summary{grid-template-columns:1fr}
+  body{font-size:13px;padding:6px}
+}
+
+.name-input{
+  background:transparent!important;
+  border:none!important;
+  border-bottom:1px solid var(--border)!important;
+  padding:4px!important;
+  font-weight:600;
+  width:auto!important;
+  flex:1;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Ребалансировка портфеля</h1>
+  
+  <div class="toolbar">
+    <button class="btn btn-secondary" onclick="exportJSON()">📤 Экспорт</button>
+    <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()">📥 Импорт</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(this)">
+    <button class="btn btn-danger" onclick="clearAll()">🗑 Сброс</button>
+  </div>
+
+  <div class="header-card">
+    <div class="global-grid">
+      <div>
+        <label>RVI средний (H2)</label>
+        <input type="number" id="rviAvg" step="0.01" value="">
+      </div>
+      <div>
+        <label>RVI текущий (J2)</label>
+        <input type="number" id="rviCur" step="0.01" value="">
+      </div>
+      <div>
+        <label>Волат (C2)</label>
+        <div class="output" id="volDisplay">—</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="assetsList"></div>
+  
+  <button class="btn" onclick="addAsset()" style="margin:8px 0;width:100%">+ Добавить актив</button>
+
+  <div class="header-card">
+    <div class="group-title" style="margin-bottom:8px">Итого</div>
+    <div class="summary">
+      <div>Σ Базовая %<span class="val" id="sumBase">0%</span></div>
+      <div>Σ Текущая %<span class="val" id="sumCurPct">0%</span></div>
+      <div>Σ Текущая $<span class="val" id="sumCur$">0</span></div>
+      <div>Σ Целевая $<span class="val" id="sumTarget$">0</span></div>
+      <div>Разница<span class="val" id="sumDiff">0</span></div>
+      <div>Довнести<span class="val cash" id="addCash">0</span></div>
+      <div>После<span class="val" id="projTotal">0</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'rebalance_portfolio_v1';
+let assets = [];
+let assetIdCounter = 0;
+let results = [];
+
+// Форматирование
+function fmt(v){
+  if(isNaN(v)||!isFinite(v)) return '0 ₽';
+  return v.toLocaleString('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0});
+}
+function fmtP(v){
+  if(isNaN(v)) return '0.0%';
+  return (v*100).toFixed(1)+'%';
+}
+function fmtNum(v,d=4){
+  if(isNaN(v)) return '0';
+  return Number(v).toFixed(d);
+}
+
+// ===== LOCALSTORAGE =====
+function saveData(){
+  const data = {
+    rviAvg: document.getElementById('rviAvg').value,
+    rviCur: document.getElementById('rviCur').value,
+    assets: assets.map(a => ({
+      id: a.id,
+      name: a.name,
+      invested: a.invested,
+      cur$: a.cur$,
+      base: a.base,
+      dev: a.dev,
+      shift: a.shift
+    })),
+    nextId: assetIdCounter
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    console.log('Saved:', data);
+  } catch(e) {
+    console.error('Save error:', e);
+  }
+}
+
+function loadData(){
+  try {
+    const json = localStorage.getItem(STORAGE_KEY);
+    if(!json) {
+      console.log('No saved data');
+      return false;
+    }
+    
+    const data = JSON.parse(json);
+    console.log('Loaded:', data);
+    
+    // Восстанавливаем RVI
+    if(data.rviAvg) document.getElementById('rviAvg').value = data.rviAvg;
+    if(data.rviCur) document.getElementById('rviCur').value = data.rviCur;
+    
+    // Восстанавливаем активы
+    if(data.assets && data.assets.length > 0){
+      assets = data.assets.map(a => ({...a}));
+      assetIdCounter = data.nextId || (assets.length > 0 ? Math.max(...assets.map(a=>a.id))+1 : 0);
+      return true;
+    }
+  } catch(e) {
+    console.error('Load error:', e);
+  }
+  return false;
+}
+
+// ===== ЭКСПОРТ/ИМПОРТ =====
+function exportJSON(){
+  const data = {
+    rviAvg: document.getElementById('rviAvg').value,
+    rviCur: document.getElementById('rviCur').value,
+    assets: assets.map(a => ({
+      name: a.name,
+      invested: a.invested,
+      cur$: a.cur$,
+      base: a.base,
+      dev: a.dev,
+      shift: a.shift
+    })),
+    exportDate: new Date().toISOString()
+  };
+  
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `rebalance_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importJSON(input){
+  const file = input.files[0];
+  if(!file) return;
+  
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try {
+      const data = JSON.parse(e.target.result);
+      
+      if(data.rviAvg) document.getElementById('rviAvg').value = data.rviAvg;
+      if(data.rviCur) document.getElementById('rviCur').value = data.rviCur;
+      
+      assets = [];
+      assetIdCounter = 0;
+      
+      if(data.assets){
+        data.assets.forEach(a => {
+          assets.push({
+            id: assetIdCounter++,
+            name: a.name || '',
+            invested: parseFloat(a.invested)||0,
+            cur$: parseFloat(a.cur$)||0,
+            base: parseFloat(a.base)||0,
+            dev: parseFloat(a.dev)||0,
+            shift: parseFloat(a.shift)||0
+          });
+        });
+      }
+      
+      render();
+      saveData();
+      alert('Импорт успешен!');
+    } catch(err){
+      alert('Ошибка импорта: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  input.value = '';
+}
+
+function clearAll(){
+  if(!confirm('Очистить ВСЕ данные?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  assets = [];
+  assetIdCounter = 0;
+  document.getElementById('rviAvg').value = '';
+  document.getElementById('rviCur').value = '';
+  render();
+}
+
+// ===== УПРАВЛЕНИЕ КАРТОЧКАМИ =====
+function addAsset(){
+  assets.push({
+    id: assetIdCounter++,
+    name: '',
+    invested: 0,
+    cur$: 0,
+    base: 0,
+    dev: 0,
+    shift: 0
+  });
+  createAssetCard(assets[assets.length-1]);
+  saveData();
+}
+
+function removeAsset(id){
+  const idx = assets.findIndex(a => a.id === id);
+  if(idx !== -1){
+    assets.splice(idx, 1);
+    render();
+    saveData();
+  }
+}
+
+function toggleCard(id){
+  const card = document.querySelector(`.card[data-id="${id}"]`);
+  if(card) card.classList.toggle('collapsed');
+}
+
+function createAssetCard(asset){
+  const container = document.getElementById('assetsList');
+  const card = document.createElement('div');
+  card.className = 'card collapsed';
+  card.dataset.id = asset.id;
+  
+  card.innerHTML = `
+    <div class="card-header" onclick="toggleCard(${asset.id})">
+      <div class="card-title">
+        <input type="text" class="name-input" placeholder="Название" value="${asset.name}" 
+               data-id="${asset.id}" data-field="name" onclick="event.stopPropagation()">
+      </div>
+      <div class="flex" style="gap:12px">
+        <span class="status out-status">ОК</span>
+        <span class="card-toggle">▼</span>
+      </div>
+    </div>
+    
+    <div class="card-body">
+      <div class="group">
+        <div class="group-title">Стоимость</div>
+        <div class="grid">
+          <div>
+            <label>Вложено</label>
+            <input type="number" class="inp" step="1" value="${asset.invested}" 
+                   data-id="${asset.id}" data-field="invested">
+          </div>
+          <div>
+            <label>Текущая $ (H)</label>
+            <input type="number" class="inp" step="1" value="${asset.cur$}" 
+                   data-id="${asset.id}" data-field="cur$">
+          </div>
+        </div>
+      </div>
+      
+      <div class="group">
+        <div class="group-title">Параметры</div>
+        <div class="grid">
+          <div>
+            <label>Базовая % (F)</label>
+            <input type="number" class="inp" step="0.1" value="${asset.base}" 
+                   data-id="${asset.id}" data-field="base">
+          </div>
+          <div>
+            <label>Отклонение % (D)</label>
+            <input type="number" class="inp" step="0.1" value="${asset.dev}" 
+                   data-id="${asset.id}" data-field="dev">
+          </div>
+          <div>
+            <label>Сдвиг (N)</label>
+            <input type="number" class="inp" step="0.0001" value="${asset.shift}" 
+                   data-id="${asset.id}" data-field="shift">
+          </div>
+          <div>
+            <label>Цель $ (I)</label>
+            <div class="output out-target">0</div>
+          </div>
+        </div>
+      </div>
+      
+      <div class="group">
+        <div class="group-title">Расчеты</div>
+        <div class="output-row">
+          <div><label>Нижний (B)</label><div class="output out-lower" style="color:var(--red)">—</div></div>
+          <div><label>Верхний (B)</label><div class="output out-upper" style="color:var(--green)">—</div></div>
+        </div>
+        <div class="output-row">
+          <div><label>Текущ % (G)</label><div class="output out-curPct">—</div></div>
+          <div><label>Разница (J)</label><div class="output out-diff">—</div></div>
+        </div>
+        <div class="output-row">
+          <div><label>Сделка 50% (K)</label><div class="output out-trade50">—</div></div>
+          <div><label>После 50% (L)</label><div class="output out-after50">—</div></div>
+        </div>
+      </div>
+      
+      <button class="btn btn-fix out-btn" onclick="event.stopPropagation();fixShift(${asset.id})" 
+              disabled style="width:100%;margin-top:8px">Нет ребалансировки</button>
+      <button class="btn btn-sm btn-danger" onclick="event.stopPropagation();removeAsset(${asset.id})" 
+              style="width:100%;margin-top:6px">Удалить</button>
+    </div>
+  `;
+  
+  container.appendChild(card);
+}
+
+// ===== ОСНОВНОЙ РАСЧЕТ (по Excel) =====
+function calc(){
+  const rviAvg = parseFloat(document.getElementById('rviAvg').value) || 0;
+  const rviCur = parseFloat(document.getElementById('rviCur').value) || 0;
+  
+  // C2 = MIN(MAX(J2/H2, 0.6), 1.4)
+  // J2 = RVI cur, H2 = RVI avg
+  const vol = rviAvg > 0 ? Math.min(Math.max(rviCur / rviAvg, 0.6), 1.4) : 0;
+  document.getElementById('volDisplay').textContent = vol > 0 ? fmtNum(vol,4) : '—';
+
+  // Считаем суммы H14 и F14
+  let totalCur$ = 0;  // H14 = SUM(H4:H13)
+  let totalBase = 0;  // F14 = SUM(F4:F13)
+  
+  assets.forEach(a => {
+    totalCur$ += parseFloat(a.cur$)||0;
+    totalBase += parseFloat(a.base)||0;
+  });
+
+  let maxImplied = 0;  // Для N2: MAX(H/F)
+  let globalTrigger = 0;  // M14 = SUM(M4:M13)
+  results = [];
+
+  // Расчет по каждому активу
+  assets.forEach(a => {
+    const F = (parseFloat(a.base)||0) / 100;   // Базовая % (делим на 100)
+    const D = (parseFloat(a.dev)||0) / 100;    // Отклонение %
+    const N = parseFloat(a.shift)||0;           // Сдвиг
+    const H = parseFloat(a.cur$)||0;            // Текущая $
+    
+    // C4 = D4*(1-F4)
+    const C = D * (1 - F);
+    
+    // B4 = (F4+N4)*(1-C4*$C$2) - нижняя граница
+    const lower = (F + N) * (1 - C * vol);
+    // B5 = (F4+N4)*(1+C4*$C$2) - верхняя граница  
+    const upper = (F + N) * (1 + C * vol);
+    
+    // G4 = H4/$H$14
+    const G = totalCur$ > 0 ? H / totalCur$ : 0;
+    
+    // I4 = $H$14*F4
+    const I = totalCur$ * F;
+    
+    // J4 = H4-I4
+    const J = H - I;
+    
+    // M4 = IF(OR(G4<B4,G4>B5),1,0)
+    const M = (G < lower || G > upper) ? 1 : 0;
+    globalTrigger += M;
+    
+    // K4 = IF($M$14=0,"",J4*0.5) - будет заполнено после подсчета M14
+    // L4 = IF($M$14=0,"",G4-(G4-F4)*0.5)
+    
+    // O4 = IF(AND(N4>0,G4<B4),"СБРОСЬ",IF(AND(N4<0,G4>B5),"СБРОСЬ",IF(M4=1,"РЕБ","ОК")))
+    let status = 'ok', statusText = 'ОК';
+    if(N > 0.0001 && G < lower - 0.0001){
+      status = 'reset'; statusText = 'СБРОСЬ';
+    } else if(N < -0.0001 && G > upper + 0.0001){
+      status = 'reset'; statusText = 'СБРОСЬ';
+    } else if(M === 1){
+      status = 'reb'; statusText = 'РЕБ';
+    }
+    
+    // Для N2: MAX(H4/F4, H6/F6...)
+    if(F > 0 && H > 0){
+      const implied = H / F;
+      if(implied > maxImplied) maxImplied = implied;
+    }
+    
+    results.push({id: a.id, F, D, N, H, C, lower, upper, G, I, J, M, status, statusText, implied: H/F});
+  });
+
+  // Теперь считаем K и L зная globalTrigger (M14)
+  results.forEach(r => {
+    // K = IF($M$14=0,"",J*0.5)
+    r.K = globalTrigger > 0 ? r.J * 0.5 : 0;
+    // L = IF($M$14=0,"",G-(G-F)*0.5)
+    r.L = globalTrigger > 0 ? r.G - (r.G - r.F) * 0.5 : r.G;
+  });
+
+  // N2 = MAX(H4/F4...)*F14 - H14
+  const addCash = totalBase > 0 ? (maxImplied * (totalBase/100)) - totalCur$ : 0;
+  // O2 = H14 + N2
+  const afterAdd = totalCur$ + addCash;
+  
+  // Обновляем summary
+  document.getElementById('sumBase').textContent = fmtP(totalBase/100);
+  document.getElementById('sumCurPct').textContent = totalCur$ > 0 ? '100.0%' : '0.0%';
+  document.getElementById('sumCur$').textContent = fmt(totalCur$);
+  document.getElementById('sumTarget$').textContent = fmt(totalCur$ * (totalBase/100));
+  document.getElementById('sumDiff').textContent = fmt(results.reduce((s,r)=>s+r.J,0));
+  document.getElementById('addCash').textContent = fmt(addCash);
+  document.getElementById('projTotal').textContent = fmt(afterAdd);
+
+  updateCards();
+}
+
+function updateCards(){
+  results.forEach(r => {
+    const card = document.querySelector(`.card[data-id="${r.id}"]`);
+    if(!card) return;
+    
+    const inCorridor = r.G >= r.lower && r.G <= r.upper;
+    const curColor = inCorridor ? 'var(--green)' : 'var(--red)';
+    
+    card.querySelector('.out-target').textContent = fmt(r.I);
+    card.querySelector('.out-lower').textContent = fmtP(r.lower);
+    card.querySelector('.out-upper').textContent = fmtP(r.upper);
+    
+    const curPctEl = card.querySelector('.out-curPct');
+    curPctEl.textContent = fmtP(r.G);
+    curPctEl.style.color = curColor;
+    
+    const diffEl = card.querySelector('.out-diff');
+    diffEl.textContent = fmt(r.J);
+    diffEl.style.color = r.J >= 0 ? 'var(--green)' : 'var(--red)';
+    
+    card.querySelector('.out-trade50').textContent = r.M > 0 ? fmt(r.K) : '—';
+    card.querySelector('.out-after50').textContent = r.M > 0 ? fmtP(r.L) : '—';
+    
+    const statusEl = card.querySelector('.out-status');
+    statusEl.className = `status out-status ${r.status}`;
+    statusEl.textContent = r.statusText;
+    
+    const btnEl = card.querySelector('.out-btn');
+    if(r.M > 0){
+      btnEl.disabled = false;
+      btnEl.className = 'btn btn-fix out-btn btn-success';
+      btnEl.textContent = 'Зафиксировать сдвиг';
+    } else {
+      btnEl.disabled = true;
+      btnEl.className = 'btn btn-fix out-btn btn-danger';
+      btnEl.textContent = 'Нет ребалансировки';
+    }
+  });
+}
+
+function bindInputs(){
+  document.getElementById('assetsList').addEventListener('input', e => {
+    if(e.target.classList.contains('inp') || e.target.classList.contains('name-input')){
+      const id = parseInt(e.target.dataset.id);
+      const field = e.target.dataset.field;
+      const a = assets.find(x => x.id === id);
+      if(!a) return;
+      
+      if(field === 'name') a.name = e.target.value;
+      else if(field === 'invested') a.invested = parseFloat(e.target.value)||0;
+      else if(field === 'cur$') a.cur$ = parseFloat(e.target.value)||0;
+      else if(field === 'base') a.base = parseFloat(e.target.value)||0;
+      else if(field === 'dev') a.dev = parseFloat(e.target.value)||0;
+      else if(field === 'shift') a.shift = parseFloat(e.target.value)||0;
+      
+      calc();
+      saveData();
+    }
+  });
+  
+  document.getElementById('rviAvg').addEventListener('input', () => {calc(); saveData();});
+  document.getElementById('rviCur').addEventListener('input', () => {calc(); saveData();});
+}
+
+function fixShift(id){
+  const r = results.find(x => x.id === id);
+  const a = assets.find(x => x.id === id);
+  if(!r || !a || r.M === 0) return;
+  
+  // N5 = IF(L4="","",L4-F4)
+  a.shift = r.L - r.F;
+  
+  const card = document.querySelector(`.card[data-id="${id}"]`);
+  if(card){
+    const shiftInput = card.querySelector('[data-field="shift"]');
+    if(shiftInput) shiftInput.value = fmtNum(a.shift, 4);
+  }
+  
+  calc();
+  saveData();
+}
+
+function render(){
+  const container = document.getElementById('assetsList');
+  container.innerHTML = '';
+  assets.forEach(a => createAssetCard(a));
+  bindInputs();
+  calc();
+}
+
+// ===== ИНИЦИАЛИЗАЦИЯ =====
+if(loadData()){
+  render();
+} else {
+  render();
+}
+</script>
+</body>
+</html>
